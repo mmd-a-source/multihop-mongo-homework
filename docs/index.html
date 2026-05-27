@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>HotpotQA Multi-hop Search and Visualization</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --line: #e5e7eb;
+      --primary: #2563eb;
+      --primary-soft: #dbeafe;
+      --good: #16a34a;
+      --warn: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Arial, "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    header {
+      padding: 28px 20px;
+      background: linear-gradient(135deg, #1e3a8a, #2563eb);
+      color: white;
+    }
+
+    header h1 {
+      margin: 0 0 8px 0;
+      font-size: 28px;
+    }
+
+    header p {
+      margin: 0;
+      opacity: 0.9;
+      line-height: 1.6;
+    }
+
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 18px;
+    }
+
+    @media (max-width: 900px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    .card h2 {
+      margin: 0 0 12px 0;
+      font-size: 20px;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 160px;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    @media (max-width: 560px) {
+      .controls {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    input, select {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      font-size: 15px;
+      outline: none;
+      background: white;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-soft);
+    }
+
+    .result-list {
+      display: grid;
+      gap: 10px;
+      max-height: 620px;
+      overflow: auto;
+      padding-right: 4px;
+    }
+
+    .result {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      cursor: pointer;
+      transition: 0.15s ease;
+      background: white;
+    }
+
+    .result:hover {
+      transform: translateY(-1px);
+      border-color: var(--primary);
+      box-shadow: 0 8px 18px rgba(37, 99, 235, 0.12);
+    }
+
+    .result.active {
+      border-color: var(--primary);
+      background: #eff6ff;
+    }
+
+    .question {
+      font-weight: 700;
+      line-height: 1.45;
+      margin-bottom: 8px;
+    }
+
+    .meta {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #f3f4f6;
+      color: #374151;
+      border: 1px solid #e5e7eb;
+      font-size: 12px;
+    }
+
+    .answer {
+      margin-top: 8px;
+      color: #111827;
+    }
+
+    .path-box {
+      min-height: 320px;
+      border: 1px dashed #cbd5e1;
+      border-radius: 14px;
+      background: #fafafa;
+      display: grid;
+      place-items: center;
+      overflow: auto;
+    }
+
+    svg {
+      width: 100%;
+      min-width: 560px;
+      height: 320px;
+    }
+
+    .node rect {
+      fill: white;
+      stroke: #2563eb;
+      stroke-width: 2;
+      rx: 12;
+    }
+
+    .node.answer rect {
+      stroke: #16a34a;
+      fill: #f0fdf4;
+    }
+
+    .node.support rect {
+      stroke: #f59e0b;
+      fill: #fffbeb;
+    }
+
+    .node text {
+      fill: #111827;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .edge {
+      stroke: #64748b;
+      stroke-width: 2;
+      marker-end: url(#arrow);
+    }
+
+    .hint {
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.7;
+      padding: 20px;
+    }
+
+    .cluster-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 700px) {
+      .cluster-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .cluster-card {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px;
+      background: white;
+    }
+
+    .cluster-title {
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .keyword {
+      display: inline-block;
+      margin: 3px 4px 3px 0;
+      padding: 3px 7px;
+      background: #eef2ff;
+      color: #3730a3;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+
+    .bar-row {
+      display: grid;
+      grid-template-columns: 80px 1fr 50px;
+      align-items: center;
+      gap: 8px;
+      margin: 8px 0;
+      font-size: 14px;
+    }
+
+    .bar-bg {
+      height: 12px;
+      background: #e5e7eb;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar {
+      height: 100%;
+      background: var(--primary);
+      border-radius: 999px;
+    }
+
+    footer {
+      color: var(--muted);
+      padding: 20px;
+      text-align: center;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>HotpotQA 多跳问答检索与可视化系统</h1>
+    <p>MongoDB 管理数据；Python 完成聚类和导出；网页支持关键词检索、多跳路径展示、聚类统计和 SVG 可视化。</p>
+  </header>
+
+  <main>
+    <div class="grid">
+      <section class="card">
+        <h2>1. 检索问答数据</h2>
+        <div class="controls">
+          <input id="searchInput" placeholder="输入英文关键词，例如 film actor university" />
+          <select id="clusterSelect">
+            <option value="all">全部聚类</option>
+          </select>
+        </div>
+        <p class="hint" id="countHint">正在加载数据……</p>
+        <div class="result-list" id="resultList"></div>
+      </section>
+
+      <section class="card">
+        <h2>2. 多跳过程可视化</h2>
+        <div class="path-box" id="pathBox">
+          <div class="hint">点击左侧任意检索结果，这里会显示：Question → Supporting Articles → Answer</div>
+        </div>
+      </section>
+    </div>
+
+    <div style="height:18px"></div>
+
+    <div class="grid">
+      <section class="card">
+        <h2>3. 聚类统计可视化</h2>
+        <div id="clusterBars"></div>
+      </section>
+
+      <section class="card">
+        <h2>4. 聚类关键词</h2>
+        <div class="cluster-grid" id="clusterGrid"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    Course Project Demo：MongoDB + HotpotQA + Multi-hop Search + Clustering + Visualization
+  </footer>
+
+  <script>
+    let DATA = { items: [], clusters: [] };
+    let selectedId = null;
+
+    const searchInput = document.getElementById("searchInput");
+    const clusterSelect = document.getElementById("clusterSelect");
+    const resultList = document.getElementById("resultList");
+    const countHint = document.getElementById("countHint");
+    const pathBox = document.getElementById("pathBox");
+    const clusterBars = document.getElementById("clusterBars");
+    const clusterGrid = document.getElementById("clusterGrid");
+
+    function escapeHtml(text) {
+      return String(text ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function shortText(text, max = 52) {
+      text = String(text ?? "");
+      return text.length > max ? text.slice(0, max - 1) + "…" : text;
+    }
+
+    function setupClusterSelect() {
+      for (const c of DATA.clusters) {
+        const opt = document.createElement("option");
+        opt.value = String(c.cluster);
+        opt.textContent = `Cluster ${c.cluster}`;
+        clusterSelect.appendChild(opt);
+      }
+    }
+
+    function getFilteredItems() {
+      const keyword = searchInput.value.trim().toLowerCase();
+      const cluster = clusterSelect.value;
+
+      return DATA.items.filter(item => {
+        const text = [
+          item.question,
+          item.answer,
+          (item.support_titles || []).join(" "),
+          item.type,
+          item.level
+        ].join(" ").toLowerCase();
+
+        const matchKeyword = !keyword || text.includes(keyword);
+        const matchCluster = cluster === "all" || String(item.cluster) === cluster;
+
+        return matchKeyword && matchCluster;
+      });
+    }
+
+    function renderResults() {
+      const items = getFilteredItems().slice(0, 80);
+
+      countHint.textContent = `当前显示 ${items.length} 条结果。提示：点击某条结果可查看多跳路径。`;
+
+      resultList.innerHTML = "";
+      if (items.length === 0) {
+        resultList.innerHTML = `<div class="hint">没有匹配结果。可以换一个英文关键词。</div>`;
+        return;
+      }
+
+      for (const item of items) {
+        const div = document.createElement("div");
+        div.className = "result" + (item.id === selectedId ? " active" : "");
+        div.onclick = () => {
+          selectedId = item.id;
+          renderResults();
+          renderPath(item);
+        };
+
+        div.innerHTML = `
+          <div class="question">${escapeHtml(item.question)}</div>
+          <div class="meta">
+            <span class="tag">Cluster ${escapeHtml(item.cluster)}</span>
+            <span class="tag">${escapeHtml(item.type || "unknown")}</span>
+            <span class="tag">${escapeHtml(item.level || "unknown")}</span>
+          </div>
+          <div class="answer"><b>Answer:</b> ${escapeHtml(item.answer)}</div>
+          <div class="meta" style="margin-top:8px">
+            <b>Support:</b> ${escapeHtml((item.support_titles || []).join(" → ") || "无")}
+          </div>
+        `;
+        resultList.appendChild(div);
+      }
+
+      if (!selectedId && items[0]) {
+        selectedId = items[0].id;
+        renderPath(items[0]);
+      }
+    }
+
+    function renderPath(item) {
+      const supports = item.support_titles || [];
+      const nodes = [];
+
+      nodes.push({
+        type: "question",
+        label: "Question",
+        text: shortText(item.question, 45),
+        x: 40,
+        y: 115,
+        w: 160,
+        h: 72
+      });
+
+      const supportCount = Math.max(1, supports.length);
+      supports.forEach((title, index) => {
+        const yBase = supportCount === 1 ? 115 : 70 + index * 90;
+        nodes.push({
+          type: "support",
+          label: `Support ${index + 1}`,
+          text: shortText(title, 34),
+          x: 245,
+          y: yBase,
+          w: 160,
+          h: 72
+        });
+      });
+
+      nodes.push({
+        type: "answer",
+        label: "Answer",
+        text: shortText(item.answer, 38),
+        x: 455,
+        y: 115,
+        w: 150,
+        h: 72
+      });
+
+      const supportNodes = nodes.filter(n => n.type === "support");
+      let edges = [];
+
+      if (supportNodes.length === 0) {
+        edges.push([nodes[0], nodes[nodes.length - 1]]);
+      } else {
+        for (const s of supportNodes) {
+          edges.push([nodes[0], s]);
+          edges.push([s, nodes[nodes.length - 1]]);
+        }
+        for (let i = 0; i < supportNodes.length - 1; i++) {
+          edges.push([supportNodes[i], supportNodes[i + 1]]);
+        }
+      }
+
+      const edgeSvg = edges.map(([a, b]) => {
+        const x1 = a.x + a.w;
+        const y1 = a.y + a.h / 2;
+        const x2 = b.x;
+        const y2 = b.y + b.h / 2;
+        return `<line class="edge" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"></line>`;
+      }).join("");
+
+      const nodeSvg = nodes.map(n => `
+        <g class="node ${n.type}">
+          <rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}"></rect>
+          <text x="${n.x + 12}" y="${n.y + 24}">${escapeHtml(n.label)}</text>
+          <text x="${n.x + 12}" y="${n.y + 48}">${escapeHtml(n.text)}</text>
+        </g>
+      `).join("");
+
+      pathBox.innerHTML = `
+        <svg viewBox="0 0 650 320" role="img" aria-label="Multi-hop evidence path">
+          <defs>
+            <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto" markerUnits="strokeWidth">
+              <path d="M0,0 L0,6 L9,3 z" fill="#64748b"></path>
+            </marker>
+          </defs>
+          ${edgeSvg}
+          ${nodeSvg}
+        </svg>
+      `;
+    }
+
+    function renderClusters() {
+      const maxCount = Math.max(...DATA.clusters.map(c => c.count || 1), 1);
+
+      clusterBars.innerHTML = DATA.clusters.map(c => {
+        const width = Math.max(6, Math.round((c.count || 0) / maxCount * 100));
+        return `
+          <div class="bar-row">
+            <div>Cluster ${escapeHtml(c.cluster)}</div>
+            <div class="bar-bg"><div class="bar" style="width:${width}%"></div></div>
+            <div>${escapeHtml(c.count || 0)}</div>
+          </div>
+        `;
+      }).join("");
+
+      clusterGrid.innerHTML = DATA.clusters.map(c => `
+        <div class="cluster-card">
+          <div class="cluster-title">Cluster ${escapeHtml(c.cluster)}：${escapeHtml(c.count || 0)} 条</div>
+          <div>
+            ${(c.keywords || []).map(k => `<span class="keyword">${escapeHtml(k)}</span>`).join("")}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function main() {
+      try {
+        const res = await fetch("./data.json");
+        DATA = await res.json();
+
+        setupClusterSelect();
+        renderClusters();
+        renderResults();
+
+        searchInput.addEventListener("input", renderResults);
+        clusterSelect.addEventListener("change", renderResults);
+      } catch (err) {
+        countHint.textContent = "加载 docs/data.json 失败。请先运行 python scripts/04_export_web_data.py，然后用 Live Server 打开本页面。";
+        console.error(err);
+      }
+    }
+
+    main();
+  </script>
+</body>
+</html>
